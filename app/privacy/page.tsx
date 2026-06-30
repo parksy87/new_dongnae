@@ -1,0 +1,52 @@
+"use client";
+
+import AuthGuard from "@/components/layout/AuthGuard";
+import Header from "@/components/layout/Header";
+import Card from "@/components/ui/Card";
+import Link from "next/link";
+
+export default function PrivacyPage() {
+  return (
+    <AuthGuard>
+      <div className="page-container">
+        <Header title="개인정보처리방침" />
+        <Card className="space-y-4 text-sm text-secondary leading-relaxed">
+          <section>
+            <h2 className="font-bold text-base mb-2">1. 수집 항목</h2>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>로그인: 아이디, 이메일, 닉네임</li>
+              <li>프로필: 선택한 십이지 동물 아바타, 닉네임</li>
+              <li>인증 기록: 거리, 시간, 메모, 첨부 사진</li>
+              <li>출석·배지·랭킹·문의 내역</li>
+            </ul>
+          </section>
+          <section>
+            <h2 className="font-bold text-base mb-2">2. 이용 목적</h2>
+            <p>출석 인증, 통계·랭킹 제공, 고객 문의 응대</p>
+          </section>
+          <section>
+            <h2 className="font-bold text-base mb-2">3. 보관 및 파기</h2>
+            <p>
+              데이터는 그누보드(MySQL) 서버에 저장됩니다. 회원 탈퇴 시 관련
+              데이터를 삭제합니다.
+            </p>
+          </section>
+          <section>
+            <h2 className="font-bold text-base mb-2">4. 제3자 제공</h2>
+            <p>
+              원칙적으로 개인정보를 제3자에게 제공하지 않습니다.
+            </p>
+          </section>
+          <section>
+            <h2 className="font-bold text-base mb-2">5. 이용자 권리</h2>
+            <p>문의하기를 통해 기록 삭제를 요청할 수 있습니다.</p>
+          </section>
+          <p className="text-xs text-gray-500 pt-2">시행일: 2026년 6월 24일</p>
+          <Link href="/mypage/settings" className="text-sm underline block">
+            설정으로 돌아가기
+          </Link>
+        </Card>
+      </div>
+    </AuthGuard>
+  );
+}
