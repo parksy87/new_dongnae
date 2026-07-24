@@ -1,17 +1,20 @@
 import { create } from "zustand";
 import type { User } from "@/types";
-import { MOCK_ADMIN_LOGIN, MOCK_LOGIN } from "@/lib/constants";
-import { MOCK_USER } from "@/lib/mockData";
-import { getAvatarPath } from "@/lib/avatars";
+import { fetchCurrentUser, loginWithGnuboard } from "@/lib/api/auth";
+import { updateProfile as updateProfileApi } from "@/lib/api/profile";
+import { getApiBaseUrl } from "@/lib/api/client";
 
 const AUTH_KEY = "dhb_ui_auth";
+const TOKEN_KEY = "dhb_ui_token";
 
 interface AuthState {
   user: User | null;
+  token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  hydrate: () => void;
-  mockLogin: (id: string, password: string) => boolean;
+  hydrate: () => Promise<void>;
+  login: (id: string, password: string) => Promise<boolean>;
+  updateProfile: (data: { nickname: string; profileImage: string }) => Promise<boolean>;
   setUser: (user: User) => void;
   logout: () => void;
 }
@@ -27,79 +30,95 @@ function loadStoredUser(): User | null {
   }
 }
 
-function buildUser(id: string, isAdmin: boolean): User {
-  if (isAdmin) {
-    return {
-      uid: id,
-      email: `${id}@dongne.local`,
-      nickname: "관리자",
-      profileImage: getAvatarPath("dragon"),
-      level: 1,
-      streak: 0,
-      totalDistance: 0,
-      totalDuration: 0,
-      totalWorkoutCount: 0,
-      weeklyAttendanceGoal: 5,
-      createdAt: "2026-01-01T00:00:00.000Z",
-      isAdmin: true,
-    };
-  }
+function loadStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(TOKEN_KEY);
+}
 
-  return {
-    ...MOCK_USER,
-    uid: id,
-    nickname: id === "demo" ? MOCK_USER.nickname : id,
-    email: `${id}@dongne.local`,
-    isAdmin: false,
-  };
+function persistSession(user: User, token: string) {
+  localStorage.setItem(AUTH_KEY, JSON.stringify(user));
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+function clearSession() {
+  localStorage.removeItem(AUTH_KEY);
+  localStorage.removeItem(TOKEN_KEY);
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
+  token: null,
   isAuthenticated: false,
   isLoading: true,
 
-  hydrate: () => {
+  hydrate: async () => {
     const user = loadStoredUser();
+    const token = loadStoredToken();
+
+    if (user && token && getApiBaseUrl()) {
+      try {
+        const fresh = await fetchCurrentUser(token);
+        persistSession(fresh, token);
+        set({
+          user: fresh,
+          token,
+          isAuthenticated: true,
+          isLoading: false,
+        });
+        return;
+      } catch {
+        clearSession();
+      }
+    }
+
     set({
       user,
+      token,
       isAuthenticated: !!user,
       isLoading: false,
     });
   },
 
-  mockLogin: (id, password) => {
+  login: async (id, password) => {
     const trimmedId = id.trim();
     if (!trimmedId || !password) return false;
 
-    let isAdmin = false;
-    if (
-      trimmedId === MOCK_ADMIN_LOGIN.id &&
-      password === MOCK_ADMIN_LOGIN.password
-    ) {
-      isAdmin = true;
-    } else if (
-      trimmedId === MOCK_LOGIN.id &&
-      password === MOCK_LOGIN.password
-    ) {
-      isAdmin = false;
-    } else {
+    if (!getApiBaseUrl()) {
       return false;
     }
 
-    const user = buildUser(trimmedId, isAdmin);
-    localStorage.setItem(AUTH_KEY, JSON.stringify(user));
-    set({ user, isAuthenticated: true, isLoading: false });
-    return true;
+    try {
+      const { user, token } = await loginWithGnuboard(trimmedId, password);
+      persistSession(user, token);
+      set({ user, token, isAuthenticated: true, isLoading: false });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  updateProfile: async (data) => {
+    const token = loadStoredToken();
+    if (!token) return false;
+
+    try {
+      const user = await updateProfileApi(data);
+      persistSession(user, token);
+      set({ user, isAuthenticated: true, token });
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   setUser: (user) => {
+    const token = loadStoredToken();
     localStorage.setItem(AUTH_KEY, JSON.stringify(user));
-    set({ user, isAuthenticated: true });
+    set({ user, isAuthenticated: true, token });
   },
 
   logout: () => {
-    localStorage.removeItem(AUTH_KEY);
-    set({ user: null, isAuthenticated: false });
+    clearSession();
+    set({ user: null, token: null, isAuthenticated: false });
   },
 }));

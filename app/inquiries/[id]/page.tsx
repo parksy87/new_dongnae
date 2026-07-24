@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import AuthGuard from "@/components/layout/AuthGuard";
 import PageBackHeader from "@/components/layout/PageBackHeader";
@@ -8,21 +8,42 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import { useAuthStore } from "@/stores/authStore";
 import { useInquiryStore } from "@/stores/inquiryStore";
-import { toastSuccess } from "@/stores/toastStore";
+import { toastSuccess, toastError } from "@/stores/toastStore";
 import { INQUIRY_STATUS_LABELS, getInquiryCategoryLabel } from "@/lib/constants";
+import type { Inquiry } from "@/types";
 import { cn } from "@/lib/utils";
 
 export default function InquiryDetailPage() {
   const params = useParams();
   const router = useRouter();
   const { user } = useAuthStore();
-  const { hydrate, getById, deleteInquiry } = useInquiryStore();
+  const { fetchById, deleteInquiry } = useInquiryStore();
+  const [inquiry, setInquiry] = useState<Inquiry | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    hydrate();
-  }, [hydrate]);
+    let active = true;
+    (async () => {
+      const post = await fetchById(params.id as string);
+      if (active) {
+        setInquiry(post);
+        setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [fetchById, params.id]);
 
-  const inquiry = getById(params.id as string);
+  if (loading) {
+    return (
+      <AuthGuard>
+        <div className="flex items-center justify-center min-h-screen">
+          <p className="text-gray-500">불러오는 중...</p>
+        </div>
+      </AuthGuard>
+    );
+  }
 
   if (!inquiry || inquiry.userId !== user?.uid) {
     return (
@@ -45,11 +66,15 @@ export default function InquiryDetailPage() {
       })()
     : "";
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!confirm("이 문의를 삭제하시겠습니까?")) return;
-    deleteInquiry(inquiry.id);
-    toastSuccess("문의가 삭제되었습니다. (UI 목업)");
-    router.replace("/inquiries");
+    const ok = await deleteInquiry(inquiry.id);
+    if (ok) {
+      toastSuccess("문의가 삭제되었습니다.");
+      router.replace("/inquiries");
+    } else {
+      toastError("문의 삭제에 실패했습니다.");
+    }
   };
 
   return (

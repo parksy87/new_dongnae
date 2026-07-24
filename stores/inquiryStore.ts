@@ -1,62 +1,75 @@
 import { create } from "zustand";
 import type { Inquiry, InquiryCategory } from "@/types";
-import { MOCK_INQUIRIES } from "@/lib/mockData";
-
-const INQUIRY_KEY = "dhb_ui_inquiries";
-
-function loadInquiries(): Inquiry[] {
-  if (typeof window === "undefined") return MOCK_INQUIRIES;
-  try {
-    const raw = localStorage.getItem(INQUIRY_KEY);
-    if (!raw) return MOCK_INQUIRIES;
-    return JSON.parse(raw) as Inquiry[];
-  } catch {
-    return MOCK_INQUIRIES;
-  }
-}
-
-function saveInquiries(inquiries: Inquiry[]) {
-  localStorage.setItem(INQUIRY_KEY, JSON.stringify(inquiries));
-}
+import {
+  createInquiry,
+  deleteInquiry as deleteInquiryApi,
+  fetchInquiries,
+  fetchInquiry,
+} from "@/lib/api/inquiry";
 
 interface InquiryState {
   inquiries: Inquiry[];
-  hydrate: () => void;
+  isLoading: boolean;
+  hydrate: () => Promise<void>;
   addInquiry: (data: {
-    userId: string;
-    nickname: string;
     email: string;
     category: InquiryCategory;
     title: string;
     content: string;
-  }) => void;
-  deleteInquiry: (id: string) => void;
+  }) => Promise<Inquiry>;
+  deleteInquiry: (id: string) => Promise<boolean>;
+  fetchById: (id: string) => Promise<Inquiry | null>;
   getById: (id: string) => Inquiry | undefined;
 }
 
+function upsertInquiry(inquiries: Inquiry[], inquiry: Inquiry) {
+  const idx = inquiries.findIndex((i) => i.id === inquiry.id);
+  if (idx === -1) return [inquiry, ...inquiries];
+  const next = [...inquiries];
+  next[idx] = inquiry;
+  return next;
+}
+
 export const useInquiryStore = create<InquiryState>((set, get) => ({
-  inquiries: MOCK_INQUIRIES,
+  inquiries: [],
+  isLoading: false,
 
-  hydrate: () => {
-    set({ inquiries: loadInquiries() });
+  hydrate: async () => {
+    set({ isLoading: true });
+    try {
+      const inquiries = await fetchInquiries();
+      set({ inquiries, isLoading: false });
+    } catch {
+      set({ inquiries: [], isLoading: false });
+    }
   },
 
-  addInquiry: (data) => {
-    const inquiry: Inquiry = {
-      id: `i-${Date.now()}`,
-      ...data,
-      status: "pending",
-      createdAt: new Date().toISOString(),
-    };
-    const next = [inquiry, ...get().inquiries];
-    saveInquiries(next);
-    set({ inquiries: next });
+  addInquiry: async (data) => {
+    const inquiry = await createInquiry(data);
+    set({ inquiries: upsertInquiry(get().inquiries, inquiry) });
+    return inquiry;
   },
 
-  deleteInquiry: (id) => {
-    const next = get().inquiries.filter((i) => i.id !== id);
-    saveInquiries(next);
-    set({ inquiries: next });
+  deleteInquiry: async (id) => {
+    try {
+      await deleteInquiryApi(id);
+      set({ inquiries: get().inquiries.filter((i) => i.id !== id) });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  fetchById: async (id) => {
+    const cached = get().getById(id);
+    if (cached) return cached;
+    try {
+      const inquiry = await fetchInquiry(id);
+      set({ inquiries: upsertInquiry(get().inquiries, inquiry) });
+      return inquiry;
+    } catch {
+      return null;
+    }
   },
 
   getById: (id) => get().inquiries.find((i) => i.id === id),

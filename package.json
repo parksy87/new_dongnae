@@ -4,9 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
+    "predev": "node server/cafe24/sync.mjs --quiet",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "sync": "node server/cafe24/sync.mjs",
+    "sync:force": "node server/cafe24/sync.mjs --force",
+    "test:api": "node server/cafe24/test-posts.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.469.0",

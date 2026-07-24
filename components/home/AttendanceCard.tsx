@@ -1,7 +1,6 @@
 "use client";
 
 import Card from "@/components/ui/Card";
-import { countWeeklyAttendance } from "@/lib/mockData";
 
 interface AttendanceCardProps {
   isAttended: boolean;
@@ -13,7 +12,7 @@ interface AttendanceCardProps {
 export default function AttendanceCard({
   isAttended,
   streak,
-  weeklyAttendanceCount = countWeeklyAttendance(),
+  weeklyAttendanceCount = 0,
   weeklyGoal,
 }: AttendanceCardProps) {
   return (
@@ -58,7 +57,7 @@ export default function AttendanceCard({
           <p className="font-medium text-secondary mb-1">출석 인증 안내</p>
           <p>인증하기 버튼으로 거리·시간을 기록해 주세요.</p>
           <p className="text-xs text-gray-500 mt-1">
-            (2차: 그누보드 게시판 연동 예정)
+            관리자 승인 후 출석·랭킹에 반영됩니다.
           </p>
         </div>
       )}

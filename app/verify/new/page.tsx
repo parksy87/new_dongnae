@@ -6,7 +6,7 @@ import PageBackHeader from "@/components/layout/PageBackHeader";
 import VerificationForm from "@/components/verify/VerificationForm";
 import { useAuthStore } from "@/stores/authStore";
 import { useVerificationStore } from "@/stores/verificationStore";
-import { toastSuccess } from "@/stores/toastStore";
+import { toastError, toastSuccess } from "@/stores/toastStore";
 import type { VerificationFormData } from "@/types";
 
 export default function NewVerificationPage() {
@@ -14,12 +14,16 @@ export default function NewVerificationPage() {
   const { user } = useAuthStore();
   const createPost = useVerificationStore((s) => s.createPost);
 
-  const handleSubmit = (data: VerificationFormData) => {
+  const handleSubmit = async (data: VerificationFormData) => {
     if (!user) return;
 
-    const post = createPost(user.uid, user.nickname, data);
-    toastSuccess("인증 글이 등록되었습니다. 관리자 승인을 기다려 주세요.");
-    router.replace(`/verify/${post.id}`);
+    try {
+      const post = await createPost(user.uid, user.nickname, data);
+      toastSuccess("인증 글이 등록되었습니다. 관리자 승인을 기다려 주세요.");
+      router.replace(`/verify/${post.id}`);
+    } catch {
+      toastError("인증 글 등록에 실패했습니다.");
+    }
   };
 
   return (

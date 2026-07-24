@@ -9,7 +9,10 @@ import AttendanceCalendar from "@/components/records/AttendanceCalendar";
 import RecordList from "@/components/records/RecordList";
 import { useAuthStore } from "@/stores/authStore";
 import { useVerificationStore } from "@/stores/verificationStore";
-import { MOCK_ATTENDANCE } from "@/lib/mockData";
+import {
+  getApprovedPosts,
+  getAttendanceFromPosts,
+} from "@/lib/stats";
 import {
   formatDistance,
   formatDuration,
@@ -31,15 +34,31 @@ export default function RecordsPage() {
   const [period, setPeriod] = useState("weekly");
 
   useEffect(() => {
-    hydrate();
+    void hydrate();
   }, [hydrate]);
 
-  const allPosts = useMemo(() => {
-    if (!user) return [];
-    return posts
-      .filter((p) => p.userId === user.uid)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [posts, user?.uid]);
+  const approvedPosts = useMemo(
+    () =>
+      user
+        ? getApprovedPosts(posts.filter((p) => p.userId === user.uid))
+        : [],
+    [posts, user?.uid],
+  );
+
+  const allPosts = useMemo(
+    () =>
+      user
+        ? posts
+            .filter((p) => p.userId === user.uid)
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        : [],
+    [posts, user?.uid],
+  );
+
+  const attendance = useMemo(
+    () => (user ? getAttendanceFromPosts(user.uid, posts) : []),
+    [user, posts],
+  );
 
   const filteredPosts = useMemo(() => {
     const now = new Date();
@@ -57,8 +76,8 @@ export default function RecordsPage() {
     }
 
     const startStr = startDate.toISOString().slice(0, 10);
-    return allPosts.filter((p) => p.date >= startStr);
-  }, [allPosts, period]);
+    return approvedPosts.filter((p) => p.date >= startStr);
+  }, [approvedPosts, period]);
 
   const periodStats = filteredPosts.reduce(
     (acc, p) => ({
@@ -67,7 +86,7 @@ export default function RecordsPage() {
         acc.duration + calcDurationSeconds(p.startTime, p.endTime),
       count: acc.count + 1,
     }),
-    { distance: 0, duration: 0, count: 0 }
+    { distance: 0, duration: 0, count: 0 },
   );
 
   return (
@@ -106,11 +125,11 @@ export default function RecordsPage() {
           </div>
         </Card>
 
-        <AttendanceCalendar attendance={MOCK_ATTENDANCE} />
+        <AttendanceCalendar attendance={attendance} />
 
         <h3 className="text-base font-bold text-secondary mb-5 mt-8">인증 기록</h3>
         <RecordList
-          posts={filteredPosts}
+          posts={allPosts}
           totalCount={allPosts.length}
           period={period}
         />

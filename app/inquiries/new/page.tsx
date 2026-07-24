@@ -31,7 +31,7 @@ export default function NewInquiryPage() {
     ? INQUIRY_CATEGORY_PLACEHOLDERS[category]
     : INQUIRY_CATEGORY_PLACEHOLDERS.other;
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!user) return;
     if (!category) {
       toastError("카테고리를 선택해주세요.");
@@ -47,17 +47,19 @@ export default function NewInquiryPage() {
     }
 
     setSubmitting(true);
-    addInquiry({
-      userId: user.uid,
-      nickname: user.nickname,
-      email: user.email,
-      category,
-      title: title.trim(),
-      content: content.trim(),
-    });
-    toastSuccess("문의가 등록되었습니다. (UI 목업)");
-    router.replace("/inquiries");
-    setSubmitting(false);
+    try {
+      await addInquiry({
+        email: user.email,
+        category,
+        title: title.trim(),
+        content: content.trim(),
+      });
+      toastSuccess("문의가 등록되었습니다.");
+      router.replace("/inquiries");
+    } catch {
+      toastError("문의 등록에 실패했습니다.");
+      setSubmitting(false);
+    }
   };
 
   return (

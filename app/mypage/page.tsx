@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import AuthGuard from "@/components/layout/AuthGuard";
 import Header from "@/components/layout/Header";
@@ -13,10 +13,13 @@ import AvatarPicker from "@/components/mypage/AvatarPicker";
 import ProfileAvatar from "@/components/common/ProfileAvatar";
 import { useAuthStore } from "@/stores/authStore";
 import { useVerificationStore } from "@/stores/verificationStore";
-import { MOCK_BADGES, getBadgeProgressStats } from "@/lib/mockData";
+import {
+  computeEarnedBadges,
+  getBadgeProgressStats,
+} from "@/lib/stats";
 import { getLevelBreakdown } from "@/lib/level";
 import { resolveProfileImageSrc } from "@/lib/avatars";
-import { toastSuccess } from "@/stores/toastStore";
+import { toastSuccess, toastError } from "@/stores/toastStore";
 import { formatDistance, formatDuration } from "@/lib/utils";
 import {
   ChevronRight,
@@ -26,26 +29,38 @@ import {
   Megaphone,
   ClipboardCheck,
 } from "lucide-react";
-import { useEffect } from "react";
 
 export default function MyPage() {
   const router = useRouter();
-  const { user, setUser, logout } = useAuthStore();
-  const { hydrate, getPending, getByUser } = useVerificationStore();
-  const levelBreakdown = getLevelBreakdown(getBadgeProgressStats());
+  const { user, updateProfile, logout } = useAuthStore();
+  const { hydrate, posts, getPending, getByUser } = useVerificationStore();
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [nickname, setNickname] = useState("");
   const [selectedAvatar, setSelectedAvatar] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    hydrate();
+    void hydrate();
   }, [hydrate]);
+
+  const myPosts = useMemo(
+    () => (user ? getByUser(user.uid) : []),
+    [user, getByUser, posts],
+  );
+
+  const badgeStats = useMemo(
+    () => getBadgeProgressStats(user, myPosts),
+    [user, myPosts],
+  );
+  const badges = useMemo(
+    () => (user ? computeEarnedBadges(user.uid, badgeStats) : []),
+    [user, badgeStats],
+  );
+  const levelBreakdown = getLevelBreakdown(badgeStats);
 
   const isAdmin = user?.isAdmin;
   const pendingCount = getPending().length;
-  const myPendingCount = user
-    ? getByUser(user.uid).filter((p) => p.status === "pending").length
-    : 0;
+  const myPendingCount = myPosts.filter((p) => p.status === "pending").length;
 
   const createdDate = user?.createdAt ? new Date(user.createdAt) : null;
   const joinDate = createdDate
@@ -71,15 +86,20 @@ export default function MyPage() {
     setShowProfileModal(true);
   }
 
-  function handleProfileSave() {
+  async function handleProfileSave() {
     if (!user || !nickname.trim()) return;
-    setUser({
-      ...user,
+    setSaving(true);
+    const ok = await updateProfile({
       nickname: nickname.trim(),
       profileImage: selectedAvatar,
     });
-    toastSuccess("프로필이 저장되었습니다. (UI 목업)");
-    setShowProfileModal(false);
+    setSaving(false);
+    if (ok) {
+      toastSuccess("프로필이 저장되었습니다.");
+      setShowProfileModal(false);
+    } else {
+      toastError("프로필 저장에 실패했습니다.");
+    }
   }
 
   const menuItems: {
@@ -140,7 +160,7 @@ export default function MyPage() {
         </Card>
 
         <div className="mb-6">
-          <BadgeGrid badges={MOCK_BADGES} />
+          <BadgeGrid badges={badges} />
         </div>
 
         <Card padding="sm">
@@ -199,8 +219,13 @@ export default function MyPage() {
               />
             </div>
 
-            <Button size="lg" fullWidth onClick={handleProfileSave}>
-              저장
+            <Button
+              size="lg"
+              fullWidth
+              onClick={handleProfileSave}
+              disabled={saving}
+            >
+              {saving ? "저장 중..." : "저장"}
             </Button>
           </div>
         </Modal>

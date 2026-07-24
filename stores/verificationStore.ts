@@ -4,107 +4,102 @@ import type {
   VerificationPost,
   VerificationStatus,
 } from "@/types";
-import { MOCK_VERIFICATION_POSTS } from "@/lib/mockVerification";
-
-const STORAGE_KEY = "dhb_ui_verifications";
-
-type LegacyPost = VerificationPost & { time?: string };
-
-function normalizePost(raw: LegacyPost): VerificationPost {
-  const legacyTime = raw.time ?? "09:00";
-  return {
-    ...raw,
-    distance: raw.distance ?? 0,
-    startTime: raw.startTime ?? legacyTime,
-    endTime: raw.endTime ?? legacyTime,
-  };
-}
-
-function loadPosts(): VerificationPost[] {
-  if (typeof window === "undefined") return MOCK_VERIFICATION_POSTS;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return MOCK_VERIFICATION_POSTS;
-    const parsed = JSON.parse(raw) as LegacyPost[];
-    return parsed.map(normalizePost);
-  } catch {
-    return MOCK_VERIFICATION_POSTS;
-  }
-}
-
-function savePosts(posts: VerificationPost[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
-}
+import {
+  approveVerificationPost,
+  createVerificationPost,
+  fetchVerificationPost,
+  fetchVerificationPosts,
+  rejectVerificationPost,
+  updateVerificationPost,
+} from "@/lib/api/verify";
 
 interface VerificationState {
   posts: VerificationPost[];
-  hydrate: () => void;
+  isLoading: boolean;
+  hydrate: () => Promise<void>;
+  refreshForUser: (userId: string, isAdmin: boolean) => Promise<void>;
+  fetchPost: (id: string) => Promise<VerificationPost | null>;
   createPost: (
     userId: string,
     nickname: string,
-    data: VerificationFormData
-  ) => VerificationPost;
+    data: VerificationFormData,
+  ) => Promise<VerificationPost>;
   updatePost: (
     id: string,
     userId: string,
-    data: VerificationFormData
-  ) => boolean;
+    data: VerificationFormData,
+  ) => Promise<boolean>;
   getById: (id: string) => VerificationPost | undefined;
   getByUser: (userId: string) => VerificationPost[];
   getPending: () => VerificationPost[];
-  approvePost: (id: string) => void;
-  rejectPost: (id: string, reason?: string) => void;
+  approvePost: (id: string) => Promise<void>;
+  rejectPost: (id: string, reason?: string) => Promise<void>;
   canEdit: (post: VerificationPost) => boolean;
 }
 
-export const useVerificationStore = create<VerificationState>((set, get) => ({
-  posts: MOCK_VERIFICATION_POSTS,
+function upsertPost(posts: VerificationPost[], post: VerificationPost) {
+  const idx = posts.findIndex((p) => p.id === post.id);
+  if (idx === -1) return [post, ...posts];
+  const next = [...posts];
+  next[idx] = post;
+  return next;
+}
 
-  hydrate: () => {
-    set({ posts: loadPosts() });
+export const useVerificationStore = create<VerificationState>((set, get) => ({
+  posts: [],
+  isLoading: false,
+
+  hydrate: async () => {
+    set({ isLoading: true });
+    try {
+      const posts = await fetchVerificationPosts("mine");
+      set({ posts, isLoading: false });
+    } catch {
+      set({ posts: [], isLoading: false });
+    }
   },
 
-  createPost: (userId, nickname, data) => {
-    const now = new Date().toISOString();
-    const post: VerificationPost = {
-      id: `v-${Date.now()}`,
-      userId,
-      nickname,
-      title: data.title,
-      category: data.category,
-      date: data.date,
-      distance: data.distance,
-      startTime: data.startTime,
-      endTime: data.endTime,
-      photos: data.photos,
-      status: "pending",
-      createdAt: now,
-      updatedAt: now,
-    };
-    const next = [post, ...get().posts];
-    savePosts(next);
-    set({ posts: next });
+  refreshForUser: async (_userId, isAdmin) => {
+    set({ isLoading: true });
+    try {
+      const [mine, pending] = await Promise.all([
+        fetchVerificationPosts("mine"),
+        isAdmin ? fetchVerificationPosts("pending") : Promise.resolve([]),
+      ]);
+      const merged = new Map<string, VerificationPost>();
+      for (const post of [...mine, ...pending]) {
+        merged.set(post.id, post);
+      }
+      set({ posts: Array.from(merged.values()), isLoading: false });
+    } catch {
+      set({ isLoading: false });
+    }
+  },
+
+  fetchPost: async (id) => {
+    try {
+      const post = await fetchVerificationPost(id);
+      set({ posts: upsertPost(get().posts, post) });
+      return post;
+    } catch {
+      return null;
+    }
+  },
+
+  createPost: async (_userId, _nickname, data) => {
+    const post = await createVerificationPost(data);
+    set({ posts: upsertPost(get().posts, post) });
     return post;
   },
 
-  updatePost: (id, userId, data) => {
-    const post = get().posts.find((p) => p.id === id);
-    if (!post || post.userId !== userId || post.status !== "pending") {
+  updatePost: async (id, _userId, data) => {
+    try {
+      const post = await updateVerificationPost(id, data);
+      set({ posts: upsertPost(get().posts, post) });
+      return true;
+    } catch {
       return false;
     }
-    const now = new Date().toISOString();
-    const next = get().posts.map((p) =>
-      p.id === id
-        ? {
-            ...p,
-            ...data,
-            updatedAt: now,
-          }
-        : p
-    );
-    savePosts(next);
-    set({ posts: next });
-    return true;
   },
 
   getById: (id) => get().posts.find((p) => p.id === id),
@@ -119,29 +114,14 @@ export const useVerificationStore = create<VerificationState>((set, get) => ({
       .posts.filter((p) => p.status === "pending")
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
 
-  approvePost: (id) => {
-    const now = new Date().toISOString();
-    const next = get().posts.map((p) =>
-      p.id === id ? { ...p, status: "approved" as VerificationStatus, approvedAt: now, updatedAt: now } : p
-    );
-    savePosts(next);
-    set({ posts: next });
+  approvePost: async (id) => {
+    const post = await approveVerificationPost(id);
+    set({ posts: upsertPost(get().posts, post) });
   },
 
-  rejectPost: (id, reason) => {
-    const now = new Date().toISOString();
-    const next = get().posts.map((p) =>
-      p.id === id
-        ? {
-            ...p,
-            status: "rejected" as VerificationStatus,
-            rejectedReason: reason || "승인 기준에 맞지 않습니다.",
-            updatedAt: now,
-          }
-        : p
-    );
-    savePosts(next);
-    set({ posts: next });
+  rejectPost: async (id, reason) => {
+    const post = await rejectVerificationPost(id, reason);
+    set({ posts: upsertPost(get().posts, post) });
   },
 
   canEdit: (post) => post.status === "pending",

@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useEffect } from "react";
 import AuthGuard from "@/components/layout/AuthGuard";
 import Header from "@/components/layout/Header";
 import Tabs from "@/components/ui/Tabs";
 import Card from "@/components/ui/Card";
 import RankingList from "@/components/ranking/RankingList";
 import { useAuthStore } from "@/stores/authStore";
-import { MOCK_RANKING } from "@/lib/mockData";
+import { useRankingStore } from "@/stores/rankingStore";
 import { formatDistance } from "@/lib/utils";
 import { RankingMetric, RankingPeriod } from "@/types";
 
@@ -23,20 +23,15 @@ const periodTabs = [
 
 export default function RankingPage() {
   const { user } = useAuthStore();
+  const { entries, isLoading, load } = useRankingStore();
   const [metric, setMetric] = useState<RankingMetric>("distance");
   const [period, setPeriod] = useState<RankingPeriod>("weekly");
 
-  const ranking = useMemo(() => {
-    const sorted = [...MOCK_RANKING].sort((a, b) => {
-      if (metric === "attendance") {
-        return b.attendanceCount - a.attendanceCount;
-      }
-      return b.totalDistance - a.totalDistance;
-    });
-    return sorted.map((entry, i) => ({ ...entry, rank: i + 1 }));
-  }, [metric]);
+  useEffect(() => {
+    void load(metric, period);
+  }, [metric, period, load]);
 
-  const myEntry = ranking.find((e) => e.userId === user?.uid);
+  const myEntry = entries.find((e) => e.userId === user?.uid);
 
   return (
     <AuthGuard>
@@ -69,14 +64,18 @@ export default function RankingPage() {
           </Card>
         )}
 
-        <RankingList
-          entries={ranking}
-          currentUserId={user?.uid}
-          metric={metric}
-        />
+        {isLoading ? (
+          <p className="text-sm text-gray-400 text-center py-8">불러오는 중...</p>
+        ) : (
+          <RankingList
+            entries={entries}
+            currentUserId={user?.uid}
+            metric={metric}
+          />
+        )}
 
         <p className="text-xs text-gray-400 text-center mt-6">
-          {period === "weekly" ? "주간" : "월간"} · UI 목업 데이터
+          {period === "weekly" ? "주간" : "월간"} · 승인된 인증 기준
         </p>
       </div>
     </AuthGuard>

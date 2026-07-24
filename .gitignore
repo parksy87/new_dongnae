@@ -24,7 +24,9 @@ yarn-debug.log*
 yarn-error.log*
 
 # env
+.env
 .env*.local
+.api-sync-cache.json
 
 # typescript
 next-env.d.ts

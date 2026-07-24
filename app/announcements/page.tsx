@@ -1,13 +1,18 @@
 "use client";
 
+import { useEffect } from "react";
 import AuthGuard from "@/components/layout/AuthGuard";
 import Header from "@/components/layout/Header";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
-import { MOCK_ANNOUNCEMENTS } from "@/lib/mockData";
+import { useNoticeStore } from "@/stores/noticeStore";
 
 export default function AnnouncementsPage() {
-  const announcements = MOCK_ANNOUNCEMENTS;
+  const { announcements, hydrate, isLoading } = useNoticeStore();
+
+  useEffect(() => {
+    hydrate();
+  }, [hydrate]);
 
   return (
     <AuthGuard>
@@ -18,7 +23,9 @@ export default function AnnouncementsPage() {
           서비스 공지와 안내를 확인하세요.
         </p>
 
-        {announcements.length === 0 ? (
+        {isLoading ? (
+          <p className="text-sm text-gray-400 text-center py-8">불러오는 중...</p>
+        ) : announcements.length === 0 ? (
           <EmptyState
             emoji="📢"
             title="등록된 공지가 없어요"

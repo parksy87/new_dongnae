@@ -1,23 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
 import Image from "next/image";
 import Button from "@/components/ui/Button";
 import { useAuthStore } from "@/stores/authStore";
-import {
-  APP_NAME,
-  APP_SLOGAN,
-  APP_SUB_SLOGAN,
-  MOCK_LOGIN,
-  MOCK_ADMIN_LOGIN,
-} from "@/lib/constants";
+import { APP_NAME, APP_SLOGAN, APP_SUB_SLOGAN } from "@/lib/constants";
 import { toastError } from "@/stores/toastStore";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading, mockLogin } = useAuthStore();
+  const { isAuthenticated, isLoading, login } = useAuthStore();
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -28,11 +21,11 @@ export default function LoginPage() {
     }
   }, [isLoading, isAuthenticated, router]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
 
-    const ok = mockLogin(id, password);
+    const ok = await login(id, password);
     if (ok) {
       router.replace("/");
     } else {
@@ -94,8 +87,7 @@ export default function LoginPage() {
         </Button>
 
         <p className="text-xs text-gray-400 text-center">
-          UI 목업: 일반 {MOCK_LOGIN.id}/{MOCK_LOGIN.password} · 관리자{" "}
-          {MOCK_ADMIN_LOGIN.id}/{MOCK_ADMIN_LOGIN.password}
+          그누보드 회원 계정으로 로그인합니다.
         </p>
       </form>
 

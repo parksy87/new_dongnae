@@ -24,14 +24,24 @@ import { Pencil } from "lucide-react";
 export default function VerificationDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { user } = useAuthStore();
-  const { hydrate, getById, updatePost, canEdit, approvePost, rejectPost } =
+  const { user, hydrate: hydrateUser } = useAuthStore();
+  const { hydrate, getById, fetchPost, updatePost, canEdit, approvePost, rejectPost } =
     useVerificationStore();
   const [editing, setEditing] = useState(false);
+  const [loadingPost, setLoadingPost] = useState(true);
 
   useEffect(() => {
-    hydrate();
+    void hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    const id = params.id as string;
+    void (async () => {
+      setLoadingPost(true);
+      await fetchPost(id);
+      setLoadingPost(false);
+    })();
+  }, [params.id, fetchPost]);
 
   const post = getById(params.id as string);
   const isOwner = post?.userId === user?.uid;
@@ -43,9 +53,9 @@ export default function VerificationDetailPage() {
     setEditing(true);
   };
 
-  const handleUpdate = (data: VerificationFormData) => {
+  const handleUpdate = async (data: VerificationFormData) => {
     if (!user || !post) return;
-    const ok = updatePost(post.id, user.uid, {
+    const ok = await updatePost(post.id, user.uid, {
       ...data,
       title: data.title.trim(),
     });
@@ -59,18 +69,37 @@ export default function VerificationDetailPage() {
     }
   };
 
-  const handleApprove = () => {
+  const handleApprove = async () => {
     if (!post || !isAdmin) return;
-    approvePost(post.id);
-    toastSuccess("승인 처리되었습니다.");
+    try {
+      await approvePost(post.id);
+      await hydrateUser();
+      toastSuccess("승인 처리되었습니다.");
+    } catch {
+      toastError("승인 처리에 실패했습니다.");
+    }
   };
 
-  const handleReject = () => {
+  const handleReject = async () => {
     if (!post || !isAdmin) return;
     const reason = prompt("반려 사유를 입력하세요 (선택)");
-    rejectPost(post.id, reason || undefined);
-    toastSuccess("반려 처리되었습니다.");
+    try {
+      await rejectPost(post.id, reason || undefined);
+      toastSuccess("반려 처리되었습니다.");
+    } catch {
+      toastError("반려 처리에 실패했습니다.");
+    }
   };
+
+  if (loadingPost) {
+    return (
+      <AuthGuard>
+        <div className="flex items-center justify-center min-h-screen text-gray-500">
+          불러오는 중...
+        </div>
+      </AuthGuard>
+    );
+  }
 
   if (!post) {
     return (

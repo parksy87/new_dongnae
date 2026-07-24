@@ -88,14 +88,3 @@ export function getInquiryCategoryLabel(category?: InquiryCategory): string {
   if (!category) return INQUIRY_CATEGORY_LABELS.other;
   return INQUIRY_CATEGORY_LABELS[category] ?? INQUIRY_CATEGORY_LABELS.other;
 }
-
-/** UI 목업용 — 2차 그누보드 연동 시 서버 검증으로 교체 */
-export const MOCK_LOGIN = {
-  id: "demo",
-  password: "demo",
-};
-
-export const MOCK_ADMIN_LOGIN = {
-  id: "admin",
-  password: "admin",
-};

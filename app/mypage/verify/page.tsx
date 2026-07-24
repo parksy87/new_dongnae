@@ -15,14 +15,15 @@ import { PenLine } from "lucide-react";
 export default function MyVerificationPage() {
   const router = useRouter();
   const { user } = useAuthStore();
-  const { hydrate, getByUser, getPending } = useVerificationStore();
+  const { refreshForUser, getByUser, getPending } = useVerificationStore();
   const isAdmin = user?.isAdmin;
 
   const [tab, setTab] = useState(isAdmin ? "admin" : "mine");
 
   useEffect(() => {
-    hydrate();
-  }, [hydrate]);
+    if (!user) return;
+    void refreshForUser(user.uid, !!user.isAdmin);
+  }, [user, refreshForUser]);
 
   useEffect(() => {
     if (isAdmin) setTab("admin");

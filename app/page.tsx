@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import AuthGuard from "@/components/layout/AuthGuard";
@@ -12,26 +12,35 @@ import DailyQuoteCard from "@/components/home/DailyQuoteCard";
 import AnnouncementBanner from "@/components/home/AnnouncementBanner";
 import { useAuthStore } from "@/stores/authStore";
 import { useVerificationStore } from "@/stores/verificationStore";
+import { useNoticeStore } from "@/stores/noticeStore";
 import {
-  MOCK_ANNOUNCEMENTS,
-  MOCK_ATTENDANCE,
-  getMockWeeklyStats,
-} from "@/lib/mockData";
+  countWeeklyAttendance,
+  getAttendanceFromPosts,
+  getWeeklyStatsFromPosts,
+  isAttendedToday,
+} from "@/lib/stats";
 import { APP_SUB_SLOGAN } from "@/lib/constants";
-import { getTodayDateString } from "@/lib/utils";
 
 export default function HomePage() {
   const router = useRouter();
   const { user } = useAuthStore();
   const hydrate = useVerificationStore((s) => s.hydrate);
-  const weeklyStats = getMockWeeklyStats();
-  const isAttended = MOCK_ATTENDANCE.some(
-    (a) => a.date === getTodayDateString() && a.status
+  const posts = useVerificationStore((s) => s.posts);
+  const hydrateNotices = useNoticeStore((s) => s.hydrate);
+  const announcements = useNoticeStore((s) => s.announcements);
+
+  const attendance = useMemo(
+    () => (user ? getAttendanceFromPosts(user.uid, posts) : []),
+    [user, posts],
   );
+  const weeklyStats = useMemo(() => getWeeklyStatsFromPosts(posts), [posts]);
+  const isAttended = isAttendedToday(attendance);
+  const weeklyAttendanceCount = countWeeklyAttendance(attendance);
 
   useEffect(() => {
-    if (user?.isAdmin) hydrate();
-  }, [user?.isAdmin, hydrate]);
+    hydrateNotices();
+    if (user) void hydrate();
+  }, [user, hydrate, hydrateNotices]);
 
   return (
     <AuthGuard>
@@ -39,11 +48,12 @@ export default function HomePage() {
         <Header showAdminNotification />
         <p className="text-sm text-gray-500 mb-4 -mt-2">{APP_SUB_SLOGAN}</p>
 
-        <AnnouncementBanner announcements={MOCK_ANNOUNCEMENTS} />
+        <AnnouncementBanner announcements={announcements} />
 
         <AttendanceCard
           isAttended={isAttended}
           streak={user?.streak || 0}
+          weeklyAttendanceCount={weeklyAttendanceCount}
           weeklyGoal={user?.weeklyAttendanceGoal || 5}
         />
 
